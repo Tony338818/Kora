@@ -1,4 +1,6 @@
-from sqlalchemy import UniqueConstraint, create_engine, Column, String, Integer, Boolean, ForeignKey, Float, DateTime
+import enum
+
+from sqlalchemy import CheckConstraint, Enum, Numeric, UniqueConstraint, create_engine, Column, String, Integer, Boolean, ForeignKey, Float, DateTime, func
 from sqlalchemy.orm import sessionmaker, declarative_base, relationship
 from dotenv import load_dotenv
 import os
@@ -45,7 +47,10 @@ class Products(Base):
     img_url = Column(String(255))
 
     user = relationship( "Users", back_populates="products" )
-    transaction_items = relationship("TransactionItem", back_populates="product")
+    transaction_items = relationship(
+    "TransactionItems",
+    back_populates="product"
+)
 
     __table_args__ = (
         UniqueConstraint(
@@ -56,44 +61,99 @@ class Products(Base):
     )
 
 
-# 3. Transactions Table
+class TransactionType(str, enum.Enum):
+    SALE = "sale"
+    PURCHASE = "purchase"
+
+
 class Transactions(Base):
     __tablename__ = "transactions"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id"),
+        nullable=False, index=True
+    )
 
-    amount = Column(Float, nullable=False)
-    transaction_type = Column(String(50))  # order or walk-in
-    payment_method = Column(String(50))    # cash, card, transfer
-    payment_status = Column(String(50))    # paid, unpaid
+    transaction_type = Column(
+        Enum(TransactionType), nullable=False
+    )
 
-    created_at = Column(DateTime, default=datetime.utcnow)
+    total_amount = Column(Numeric(14, 2), nullable=False)
+    description = Column(String, nullable=True)
 
-    user = relationship("Users", back_populates="transactions")
-    items = relationship("TransactionItem", back_populates="transaction", cascade="all, delete-orphan")
+    transaction_date = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False
+    )
+
+    created_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False
+    )
+
+    updated_at = Column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False
+    )
+    
+    user = relationship(
+    "Users",
+    back_populates="transactions"
+)
+
+    items = relationship(
+        "TransactionItems",
+        back_populates="transaction",
+        cascade="all, delete-orphan"
+    )
+
+    __table_args__ = (
+        CheckConstraint("total_amount >= 0"),
+    )
 
 
-# 4. Transaction Items Table
-class TransactionItem(Base):
+class TransactionItems(Base):
     __tablename__ = "transaction_items"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id = Column(Integer, primary_key=True)
 
-    transaction_id = Column(Integer, ForeignKey("transactions.id", ondelete="CASCADE"), nullable=False)
-    product_id = Column(Integer, ForeignKey("products.id", ondelete="SET NULL"), nullable=True)
+    transaction_id = Column(
+        Integer,
+        ForeignKey("transactions.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True
+    )
 
-    product_name = Column(String(255), nullable=False)
+    product_id = Column(
+        Integer,
+        ForeignKey("products.id", ondelete="SET NULL"),
+        nullable=True
+    )
+
+    product_name = Column(String, nullable=False)
+
     quantity = Column(Integer, nullable=False)
-    unit_price = Column(Float, nullable=False)
-    subtotal = Column(Float, nullable=False)
+    unit_price = Column(Numeric(12, 2), nullable=False)
+    subtotal = Column(Numeric(14, 2), nullable=False)
 
-    transaction = relationship("Transactions", back_populates="items")
-    product = relationship("Products", back_populates="transaction_items")
-
-    def __repr__(self):
-        return f"<TransactionItem(product={self.product_name}, qty={self.quantity}, subtotal={self.subtotal})>"
+    transaction = relationship(
+        "Transactions",
+        back_populates="items"
+    )
     
+    product = relationship(
+    "Products",
+    back_populates="transaction_items"
+)
 
-
+    __table_args__ = (
+        CheckConstraint("quantity > 0"),
+        CheckConstraint("unit_price >= 0"),
+        CheckConstraint("subtotal >= 0"),
+    )
 Base.metadata.create_all(engine)

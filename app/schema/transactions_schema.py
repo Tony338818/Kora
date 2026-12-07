@@ -1,42 +1,40 @@
 from pydantic import BaseModel, Field
-from typing import Optional
+from decimal import Decimal
 from datetime import datetime
+
+from schema.db_schema import TransactionType
 
 
 class TransactionItemCreate(BaseModel):
-    product_id: int | None = None
-    product_name: str
-    quantity: int
-    unit_price: float
-    
-class TransactionItemOut(BaseModel):
-    id: int
-    product_id: int | None
-    product_name: str
-    quantity: int
-    unit_price: float
-    subtotal: float
+    product_name: str = Field(min_length=2)
+    quantity: int = Field(gt=0)
 
-    class Config:
-        from_attributes = True
-        
+    unit_price: Decimal | None = Field(
+        default=None,
+        ge=0,
+        max_digits=12,
+        decimal_places=2
+    )
+
+
 class TransactionCreate(BaseModel):
-    transaction_type: str
-    payment_method: str
-    payment_status: str
-    items: list[TransactionItemCreate]
-    
+    transaction_type: TransactionType
 
-class TransactionOut(BaseModel):
-    id: int
-    user_id: int
-    amount: float
-    transaction_type: str
-    payment_method: str
-    payment_status: str
-    created_at: datetime
+    items: list[TransactionItemCreate] = Field(
+        min_length=1
+    )
 
-    items: list[TransactionItemOut]
+    description: str | None = None
+    transaction_date: datetime | None = None
 
-    class Config:
-        from_attributes = True
+
+class TransactionUpdate(BaseModel):
+    transaction_type: TransactionType | None = None
+
+    items: list[TransactionItemCreate] | None = Field(
+        default=None,
+        min_length=1
+    )
+
+    description: str | None = None
+    transaction_date: datetime | None = None
